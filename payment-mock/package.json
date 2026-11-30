@@ -1,0 +1,15 @@
+{
+  "name": "payment-mock",
+  "version": "1.0.0",
+  "description": "Fake payment provider: accepts a payment, then calls back the API with a signed webhook",
+  "main": "src/index.js",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

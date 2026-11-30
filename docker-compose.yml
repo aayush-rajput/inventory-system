@@ -1,0 +1,73 @@
+# Start everything with:  docker compose up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory
+      POSTGRES_DB: inventory
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory -d inventory"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Fake inbox: every email the API sends shows up at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "8025:8025" # web UI
+      - "1025:1025" # SMTP
+
+  payment-mock:
+    build: ./payment-mock
+    environment:
+      PORT: 4000
+      WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-webhook-secret}
+      PAYMENT_FAIL_RATE: ${PAYMENT_FAIL_RATE:-0.2}
+      PAYMENT_DELAY_MS: ${PAYMENT_DELAY_MS:-1500}
+    ports:
+      - "4000:4000"
+
+  api:
+    build: ./api
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      payment-mock:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://inventory:inventory@db:5432/inventory
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-real-life}
+      PAYMENT_SERVICE_URL: http://payment-mock:4000
+      PAYMENT_CALLBACK_URL: http://api:3000/webhooks/payments
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-dev-webhook-secret}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    ports:
+      - "3000:3000"
+    # create tables, load demo data, then start the server
+    command: sh -c "node src/utils/migrate.js && node src/utils/seed.js && node src/server.js"
+
+volumes:
+  pgdata:
